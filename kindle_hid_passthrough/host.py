@@ -85,6 +85,10 @@ class DeviceSession:
         try:
             if self.uhid_device:
                 try:
+                    asyncio.get_event_loop().remove_reader(self.uhid_device.fd)
+                except Exception:
+                    pass
+                try:
                     self.uhid_device.destroy()
                 except Exception:
                     pass
@@ -154,6 +158,16 @@ class HIDHost(ClassicMixin, BLEMixin):
         connections = [s.state_dict() for s in list(self.sessions.values())
                        if s.is_alive()]
         return {"connected": bool(connections), "connections": connections}
+
+    def _on_uhid_output(self, session: DeviceSession):
+        """Pass a hidraw write on to the device it was written for."""
+        payload = session.uhid_device.read_output_report() if session.uhid_device else None
+        if not payload or not session.channels:
+            return
+        try:
+            session.channels.send_output_report(payload)
+        except Exception as e:
+            log.debug(f"Output report not forwarded: {e}")
 
     def _parse_devices(self):
         """Parse devices from config and group by protocol."""
@@ -531,8 +545,9 @@ class HIDHost(ClassicMixin, BLEMixin):
                 uniq=session.address,
             )
             log.success(f"UHID device created: {name}")
-            asyncio.get_event_loop().call_later(
-                0.5, session.uhid_device.discover_input_paths)
+            loop = asyncio.get_event_loop()
+            loop.add_reader(session.uhid_device.fd, self._on_uhid_output, session)
+            loop.call_later(0.5, session.uhid_device.discover_input_paths)
             session.is_pointer = descriptor_is_pointer(descriptor)
             if session.is_pointer:
                 log.info("Pointer device: cursor overlay on")
