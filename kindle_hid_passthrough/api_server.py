@@ -108,6 +108,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._handle_connect(param('addr'), param('protocol'))
             case '/disconnect':
                 self._handle_disconnect(param('addr'))
+            case '/send-report':
+                self._handle_send_report(param('addr'), param('data'))
             case '/logs':
                 self._handle_logs(param('lines'))
             case _:
@@ -248,6 +250,26 @@ class RequestHandler(BaseHTTPRequestHandler):
         controller = self._controller
         controller.request_disconnect(address=address)
         self._send_json({"ok": True, "message": "Disconnecting"})
+
+    def _handle_send_report(self, address, data):
+        """Send a hex-encoded output report: player LEDs, rumble, mode switches."""
+        if not address or not data:
+            self._send_json({"ok": False, "error": "addr and data are required"})
+            return
+        try:
+            payload = bytes.fromhex(data.replace(':', '').replace(' ', ''))
+        except ValueError:
+            self._send_json({"ok": False, "error": "data must be hex"})
+            return
+        if not payload:
+            self._send_json({"ok": False, "error": "data is empty"})
+            return
+        try:
+            self._controller.request_send_report(address, payload)
+        except Exception as e:
+            self._send_json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+            return
+        self._send_json({"ok": True, "sent": len(payload)})
 
     def _handle_logs(self, lines_str):
         log_file = config.log_file

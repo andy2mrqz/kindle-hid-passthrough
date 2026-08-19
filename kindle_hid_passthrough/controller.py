@@ -297,6 +297,20 @@ class DaemonController:
 
     # ---- Disconnect / Stop ----
 
+    def request_send_report(self, address, payload, timeout=5.0):
+        """From HTTP thread: send one output report. Blocks, unlike the others,
+        so the caller can say whether it landed."""
+        future = asyncio.run_coroutine_threadsafe(
+            self._do_send_report(address, payload), self.loop
+        )
+        return future.result(timeout=timeout)
+
+    async def _do_send_report(self, address, payload):
+        host = self.daemon.host
+        if host is None:
+            raise RuntimeError("daemon is not running")
+        host.send_output_report(address, payload)
+
     def request_disconnect(self, suspend=False, address=None):
         """From HTTP thread: drop one connection, or all.
 

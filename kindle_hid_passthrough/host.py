@@ -169,6 +169,17 @@ class HIDHost(ClassicMixin, BLEMixin):
         except Exception as e:
             log.debug(f"Output report not forwarded: {e}")
 
+    def send_output_report(self, address: str, payload: bytes):
+        """Send one output report to a connected device. Classic only, a BLE one
+        would need a write to its GATT report characteristic."""
+        session = self.sessions.get(normalize_addr(address))
+        if session is None:
+            raise KeyError(f"{address} is not connected")
+        channels = getattr(session, 'channels', None)
+        if channels is None:
+            raise NotImplementedError("output reports are Classic-only for now")
+        channels.send_output_report(payload)
+
     def _parse_devices(self):
         """Parse devices from config and group by protocol."""
         devices = config.get_all_devices()
